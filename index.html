@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TinixAI - Định giá Bất động sản thông minh</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+        .animate-spin-slow {
+            animation: spin 3s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- React & Libraries via ESM -->
+    <script type="module">
+        import React, { useState, useEffect, useMemo } from 'https://esm.sh/react@18.2.0';
+        import ReactDOM from 'https://esm.sh/react-dom@18.2.0/client';
+        import { 
+            Home, MapPin, Maximize2, Building2, Layers, Bed, Bath, 
+            FileText, Loader2, Sparkles, ShieldCheck, Zap, Clock,
+            TrendingUp, Info, ArrowRight, Menu, User, Search
+        } from 'https://esm.sh/lucide-react@0.263.1';
+        import { 
+            AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer 
+        } from 'https://esm.sh/recharts@2.7.2';
+        import { motion, AnimatePresence } from 'https://esm.sh/framer-motion@10.12.16';
+        import { GoogleGenAI } from 'https://esm.sh/@google/genai@0.1.1';
+
+        // --- Gemini Service ---
+        // Lưu ý: Trong môi trường thực tế, API Key nên được bảo mật.
+        // Ở đây tôi sử dụng biến môi trường nếu có, hoặc bạn có thể điền trực tiếp.
+        const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_HERE"; 
+
+        const getValuation = async (input) => {
+            const ai = new GoogleGenAI(GEMINI_API_KEY);
+            const model = ai.getGenerativeModel({ model: "gemini-pro" });
+
+            const prompt = `
+                Bạn là chuyên gia định giá BĐS Việt Nam. Hãy định giá:
+                - Địa chỉ: ${input.address}
+                - Diện tích: ${input.area}m2
+                - Loại: ${input.propertyType}
+                - Tầng: ${input.floors}, PN: ${input.bedrooms}, PT: ${input.bathrooms}
+                - Pháp lý: ${input.legalStatus}
+
+                Dựa trên dữ liệu Tinix Vietnam Real Estate 2025, hãy trả về JSON:
+                {
+                    "estimatedPrice": number,
+                    "minPrice": number,
+                    "maxPrice": number,
+                    "pricePerM2": number,
+                    "analysis": "string",
+                    "marketTrends": [{"month": "string", "price": number}],
+                    "nearbyComparisons": [{"address": "string", "price": number, "distance": "string"}]
+                }
+            `;
+
+            const result = await model.generateContent(prompt);
+            const text = result.response.text();
+            // Làm sạch chuỗi JSON nếu AI trả về kèm markdown
+            const jsonStr = text.match(/\{[\s\S]*\}/)[0];
+            return JSON.parse(jsonStr);
+        };
+
+        // --- Components ---
+
+        const Header = () => (
+            <header className="sticky top-0 z-50 w-full border-b bg-white/80 backdrop-blur-md">
+                <div className="container mx-auto flex h-16 items-center justify-between px-4">
+                    <div className="flex items-center gap-2">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
+                            <Home size={24} />
+                        </div>
+                        <span className="text-xl font-bold tracking-tight text-slate-900">
+                            Tinix<span className="text-blue-600">AI</span>
+                        </span>
+                    </div>
+                    <nav className="hidden md:flex items-center gap-8">
+                        {["Trang chủ", "Định giá", "Tin tức", "Liên hệ"].map(item => (
+                            <a key={item} href="#" className="text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors">{item}</a>
+                        ))}
+                    </nav>
+                    <div className="flex items-center gap-4">
+                        <button className="hidden sm:flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-200 transition-colors">
+                            <User size={18} /> Đăng nhập
+                        </button>
+                    </div>
+                </div>
+            </header>
+        );
+
+        const ValuationForm = ({ onSubmit, isLoading }) => {
+            const [formData, setFormData] = useState({
+                address: "", area: "", propertyType: "Nhà phố",
+                floors: 1, bedrooms: 1, bathrooms: 1, legalStatus: "Sổ đỏ/Sổ hồng"
+            });
+
+            return (
+                <form onSubmit={(e) => { e.preventDefault(); onSubmit(formData); }} className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="md:col-span-2 space-y-2">
+                            <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                                <MapPin size={16} className="text-blue-600" /> Địa chỉ bất động sản
+                            </label>
+                            <input required type="text" placeholder="Số nhà, tên đường, quận/huyện..." 
+                                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
+                                value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                                <Maximize2 size={16} className="text-blue-600" /> Diện tích (m²)
+                            </label>
+                            <input required type="number" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none"
+                                value={formData.area} onChange={e => setFormData({...formData, area: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                                <Building2 size={16} className="text-blue-600" /> Loại hình
+                            </label>
+                            <select className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none"
+                                value={formData.propertyType} onChange={e => setFormData({...formData, propertyType: e.target.value})}>
+                                <option>Nhà phố</option><option>Căn hộ</option><option>Đất nền</option><option>Biệt thự</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button disabled={isLoading} type="submit" className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-4 text-lg font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700 transition-all disabled:opacity-70">
+                        {isLoading ? <Loader2 className="animate-spin" /> : "Bắt đầu định giá ngay"}
+                    </button>
+                </form>
+            );
+        };
+
+        const ValuationResult = ({ result }) => {
+            const formatCurrency = (val) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
+
+            return (
+                <div className="space-y-8">
+                    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-700 p-8 text-white shadow-xl">
+                        <p className="text-blue-100 font-medium mb-1">Giá trị ước tính</p>
+                        <h2 className="text-4xl md:text-5xl font-black">{formatCurrency(result.estimatedPrice)}</h2>
+                        <div className="mt-4 flex items-center gap-4 text-sm text-blue-100">
+                            <span>{formatCurrency(result.pricePerM2)}/m²</span>
+                            <span className="h-4 w-px bg-blue-400/30" />
+                            <span>Khoảng giá: {formatCurrency(result.minPrice)} - {formatCurrency(result.maxPrice)}</span>
+                        </div>
+                    </motion.div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <div className="lg:col-span-2 space-y-8">
+                            <div className="glass-card rounded-3xl p-6">
+                                <h3 className="text-lg font-bold flex items-center gap-2 mb-6"><TrendingUp size={20} className="text-blue-600" /> Biến động giá thị trường</h3>
+                                <div className="h-[300px] w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <AreaChart data={result.marketTrends}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                            <XAxis dataKey="month" axisLine={false} tickLine={false} />
+                                            <Tooltip />
+                                            <Area type="monotone" dataKey="price" stroke="#2563eb" fill="#3b82f6" fillOpacity={0.1} strokeWidth={3} />
+                                        </AreaChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                            <div className="glass-card rounded-3xl p-6">
+                                <h3 className="text-lg font-bold flex items-center gap-2 mb-4"><Info size={20} className="text-blue-600" /> Phân tích AI</h3>
+                                <p className="text-slate-600 leading-relaxed">{result.analysis}</p>
+                            </div>
+                        </div>
+                        <div className="space-y-6">
+                            <h3 className="text-lg font-bold flex items-center gap-2"><MapPin size={20} className="text-blue-600" /> BĐS tương tự</h3>
+                            {result.nearbyComparisons.map((item, i) => (
+                                <div key={i} className="glass-card rounded-2xl p-4 hover:border-blue-300 transition-all cursor-pointer">
+                                    <p className="text-sm font-medium text-slate-800 mb-2">{item.address}</p>
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-blue-600 font-bold">{formatCurrency(item.price)}</span>
+                                        <span className="text-xs text-slate-400">Cách {item.distance}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [isLoading, setIsLoading] = useState(false);
+            const [result, setResult] = useState(null);
+
+            const handleValuation = async (data) => {
+                setIsLoading(true);
+                try {
+                    const res = await getValuation(data);
+                    setResult(res);
+                } catch (e) {
+                    alert("Có lỗi xảy ra. Vui lòng kiểm tra API Key!");
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    <Header />
+                    <main className="flex-1">
+                        <section className="py-20 bg-white relative overflow-hidden">
+                            <div className="container mx-auto px-4 relative z-10">
+                                <div className="max-w-3xl mx-auto text-center mb-16">
+                                    <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-1.5 text-sm font-semibold text-blue-600 mb-6">
+                                        <Sparkles size={16} /> Tinix Vietnam Real Estate 2025
+                                    </div>
+                                    <h1 className="text-4xl md:text-6xl font-black text-slate-900 mb-6">Định giá Bất động sản <br/><span className="text-blue-600">Chính xác & Nhanh chóng</span></h1>
+                                </div>
+                                <div className="max-w-4xl mx-auto glass-card rounded-[2.5rem] p-8 md:p-12 shadow-2xl">
+                                    <ValuationForm onSubmit={handleValuation} isLoading={isLoading} />
+                                </div>
+                            </div>
+                        </section>
+                        {result && (
+                            <section className="bg-slate-50 py-20 border-t">
+                                <div className="container mx-auto px-4 max-w-6xl">
+                                    <ValuationResult result={result} />
+                                </div>
+                            </section>
+                        )}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
